@@ -9,6 +9,7 @@ from app.models.calculation import (
     Multiplication,
     Division,
 )
+from app.models.user import User
 
 
 # Helper function to create a dummy user_id for testing.
@@ -282,3 +283,27 @@ def test_polymorphic_method_calling():
         result = calc.get_result()
         assert result == expected, \
             f"{calc_type} failed: expected {expected}, got {result}"
+
+
+def test_persist_calculation_operands_and_result(db_session, fake_user_data):
+    user = User(**fake_user_data)
+    db_session.add(user)
+    db_session.commit()
+
+    calculation = Calculation.create(
+        "Add",
+        user.id,
+        a=10,
+        b=5,
+    )
+    db_session.add(calculation)
+    db_session.commit()
+    db_session.refresh(calculation)
+
+    stored = db_session.query(Calculation).filter_by(id=calculation.id).one()
+
+    assert stored.user_id == user.id
+    assert stored.a == 10
+    assert stored.b == 5
+    assert stored.inputs == [10, 5]
+    assert stored.result == 15
