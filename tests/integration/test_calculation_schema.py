@@ -7,7 +7,8 @@ from app.schemas.calculation import (
     CalculationBase,
     CalculationCreate,
     CalculationUpdate,
-    CalculationResponse
+    CalculationResponse,
+    CalculationRead
 )
 
 
@@ -136,6 +137,7 @@ def test_calculation_base_division_zero_numerator_ok():
         "inputs": [0, 5, 2]  # Zero numerator is valid
     }
     calc = CalculationBase(**data)
+    assert calc.inputs is not None
     assert calc.inputs[0] == 0
 
 
@@ -181,10 +183,10 @@ def test_calculation_create_invalid_user_id():
 def test_calculation_update_valid():
     """Test CalculationUpdate with valid data."""
     data = {
-        "inputs": [42, 7]
+        "inputs": [42.0, 7.0]
     }
     calc = CalculationUpdate(**data)
-    assert calc.inputs == [42, 7]
+    assert calc.inputs == [42.0, 7.0]
 
 
 def test_calculation_update_all_fields_optional():
@@ -296,3 +298,47 @@ def test_schema_with_mixed_int_and_float():
     }
     calc = CalculationBase(**data)
     assert len(calc.inputs) == 4
+
+
+def test_calculation_create_accepts_binary_operands_and_type_alias():
+    calc = CalculationCreate(
+        type="Add",
+        a=10,
+        b=5,
+        user_id=uuid4(),
+    )
+
+    assert calc.type == CalculationType.ADDITION
+    assert calc.a == 10
+    assert calc.b == 5
+    assert calc.inputs == [10, 5]
+
+
+def test_calculation_create_rejects_binary_division_by_zero():
+    with pytest.raises(ValidationError, match="Cannot divide by zero"):
+        CalculationCreate(
+            type="Divide",
+            a=10,
+            b=0,
+            user_id=uuid4(),
+        )
+
+
+def test_calculation_read_includes_binary_operands():
+    from datetime import datetime
+
+    calculation = CalculationRead(
+        id=uuid4(),
+        user_id=uuid4(),
+        type="Sub",
+        a=10,
+        b=4,
+        result=6,
+        created_at=datetime.utcnow(),
+        updated_at=datetime.utcnow(),
+    )
+
+    assert calculation.type == CalculationType.SUBTRACTION
+    assert calculation.a == 10
+    assert calculation.b == 4
+    assert calculation.inputs == [10, 4]
