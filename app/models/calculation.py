@@ -1,7 +1,7 @@
 
 from datetime import datetime
 import uuid
-from typing import List
+from typing import List, Optional
 from sqlalchemy import Column, String, DateTime, ForeignKey, JSON, Float
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship, declared_attr
@@ -41,6 +41,14 @@ class AbstractCalculation:
         )
 
     @declared_attr
+    def a(cls):
+        return Column(Float, nullable=True)
+
+    @declared_attr
+    def b(cls):
+        return Column(Float, nullable=True)
+
+    @declared_attr
     def inputs(cls):
         return Column(
             JSON,
@@ -78,21 +86,58 @@ class AbstractCalculation:
     #classmethod to create a new calculation instance based on the type and inputs
 
     @classmethod
-    def create(cls, calculation_type: str, user_id: uuid.UUID,
-               inputs: List[float]) -> "Calculation":
-        
+    def create(
+        cls,
+        calculation_type: str,
+        user_id: uuid.UUID,
+        inputs: Optional[List[float]] = None,
+        *,
+        a: Optional[float] = None,
+        b: Optional[float] = None,
+    ) -> "Calculation":
+
+        if inputs is None:
+            if a is None or b is None:
+                raise ValueError("Provide either inputs or both a and b")
+            inputs = [a, b]
+        elif a is not None or b is not None:
+            if a is None or b is None:
+                raise ValueError("Both a and b are required")
+            if len(inputs) < 2 or inputs[0] != a or inputs[1] != b:
+                raise ValueError("a and b must match the first two inputs")
+
+        calculation_aliases = {
+            "add": "addition",
+            "addition": "addition",
+            "sub": "subtraction",
+            "subtract": "subtraction",
+            "subtraction": "subtraction",
+            "mul": "multiplication",
+            "multiply": "multiplication",
+            "multiplication": "multiplication",
+            "div": "division",
+            "divide": "division",
+            "division": "division",
+        }
+        normalized_type = calculation_type.lower()
+        normalized_type = calculation_aliases.get(
+            normalized_type,
+            normalized_type,
+        )
         calculation_classes = {
             'addition': Addition,
             'subtraction': Subtraction,
             'multiplication': Multiplication,
             'division': Division,
         }
-        calculation_class = calculation_classes.get(calculation_type.lower())
+        calculation_class = calculation_classes.get(normalized_type)
         if not calculation_class:
             raise ValueError(
                 f"Unsupported calculation type: {calculation_type}"
             )
-        return calculation_class(user_id=user_id, inputs=inputs)
+        calculation = calculation_class(user_id=user_id, inputs=inputs)
+        calculation.result = calculation.get_result()
+        return calculation
 
     def get_result(self) -> float:
         
@@ -109,6 +154,25 @@ class Calculation(Base, AbstractCalculation):
         "polymorphic_on": "type",
         "polymorphic_identity": "calculation",
     }
+
+    def __init__(self, **kwargs):
+        inputs = kwargs.get("inputs")
+        if inputs is None and ("a" in kwargs or "b" in kwargs):
+            if kwargs.get("a") is None or kwargs.get("b") is None:
+                raise ValueError("Both a and b are required")
+            kwargs["inputs"] = [kwargs["a"], kwargs["b"]]
+        elif isinstance(inputs, (list, tuple)):
+            inputs = list(inputs)
+            kwargs["inputs"] = inputs
+            if inputs:
+                if "a" in kwargs and kwargs["a"] != inputs[0]:
+                    raise ValueError("a must match the first input")
+                kwargs.setdefault("a", inputs[0])
+            if len(inputs) > 1:
+                if "b" in kwargs and kwargs["b"] != inputs[1]:
+                    raise ValueError("b must match the second input")
+                kwargs.setdefault("b", inputs[1])
+        super().__init__(**kwargs)
 
 
 class Addition(Calculation):
