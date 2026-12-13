@@ -5,7 +5,8 @@ from app.schemas.calculation import (
     CalculationBase,
     CalculationCreate,
     CalculationUpdate,
-    CalculationResponse
+    CalculationResponse,
+    CalculationRead
 )
 
 from app.schemas.base import UserCreate
@@ -17,6 +18,7 @@ __all__ = [
     "CalculationCreate",
     "CalculationUpdate",
     "CalculationResponse",
+    "CalculationRead",
     "UserCreate",
     "UserRead",
     "UserResponse"
